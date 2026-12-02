@@ -10,13 +10,7 @@ The application is designed for private, single-user use (such as a home lab or 
 - **Headless AI Agent access** via both a **Streamable HTTP MCP server** (`POST /mcp`) and a **JSON REST API** (`/api/v1/...`), plus an in-app **Agent access** dialog with copyable client config and `curl` snippets populated with the current host URL.
 - Track open and closed job applications with salary ranges, work location, application dates, links, notes, and full status history timelines.
 - Move applications through Applied, Interviewing, and Offer, or close them as Rejected, No response, or Withdrawn, and mark portal checks complete in place.
-- Reuse organizations across applications and maintain their career-portal URLs in the **Organizations** directory.
-- A **Today** view that leads with what needs doing: a daily portal round with progress for the day, one-click "open portal" and "mark checked", and a one-click close as No response for applications that have gone too long without a reply (30 days by default). It also shows active conversations, pipeline counts, a 16-week activity heatmap, and outcomes including the median time to a reply.
-- Track open and closed job applications with salary ranges, work location, application dates, links, and notes.
-- Move applications through Applied, Interviewing, and Offer, or close them as Rejected, No response, or Withdrawn, from a details panel; status changes and portal checks update the page in place.
-- Search, filter by status, salary, and organization, and sort the full application list as a table, or switch to a **board** with a column per stage and drag cards between columns to change their status.
-- Surface open applications that have a career portal and are due for a portal check, using your chosen interval (seven days by default). Applications whose organization has no portal are left out of the check.
-- Reuse organizations across applications and maintain their career-portal URLs; the directory shows each organization's applications by status and filters to organizations with open applications or with open applications but no portal link.
+- Reuse organizations across applications and maintain their career-portal URLs in the **Organizations** directory. Open applications with a saved career portal surface when a portal check is due; applications whose organization has no portal are excluded from portal checks.
 - Hide salary amounts with one click for screen sharing.
 - Keyboard shortcuts: <kbd>N</kbd> for a new role, <kbd>/</kbd> to search/filter, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> to save a dialog.
 - Dark-first design with an optional Light mode under Settings → Appearance, responsive on desktop and mobile.
@@ -130,8 +124,7 @@ Application and organization mutations return `303 See Other` and redirect the b
 
 ### Settings
 
-The Settings dialog saves your optional name, a portal-check interval, and a close-out suggestion threshold, each interval 1–365 whole calendar days. Settings are stored in SQLite and shared across your Jobby instance. Open applications become due when the days since their last check reach the interval; never-checked applications are always due. Changing the interval does not change existing check timestamps or weekly activity metrics.
-The Settings dialog saves your optional name, a portal-check interval, and a close-out suggestion threshold, each interval 1–365 whole calendar days. Settings are stored in SQLite and shared across this local workspace. Open applications with a saved career portal become due when the days since their last check reach the interval; never-checked applications with a portal are always due. A null, empty, or whitespace-only portal counts as no portal, so those applications are not part of the check. Changing the interval does not change existing check timestamps or weekly activity metrics. Applications still marked Applied once the close-out threshold (30 days by default) has passed since they were sent get a one-click close as No response in the portal round.
+The Settings dialog saves your optional name, a portal-check interval, and a close-out suggestion threshold, each interval 1–365 whole calendar days. Settings are stored in SQLite and shared across your Jobby instance. Open applications with a saved career portal become due when the days since their last check reach the interval; never-checked applications with a portal are always due. A null, empty, or whitespace-only portal counts as no portal, so those applications are not part of the check. Changing the interval does not change existing check timestamps or weekly activity metrics.
 
 `POST /settings` accepts `name` (up to 100 characters), `portal_check_days`, and `quiet_after_days`. It returns `204` on success or `422` for invalid values. The dialog reloads the current page after saving, preserving application filters.
 

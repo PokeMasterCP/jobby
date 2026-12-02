@@ -190,7 +190,8 @@ type settingsPatchRequest struct {
 func (s *appStore) toAPIApplication(row database.ListApplicationsRow, changes []database.ListStatusChangesRow, now time.Time, settings database.GetSettingsRow, includeHistory bool) apiApplication {
 	statusLabel, _ := formatStatus(row.Status)
 	_, _, due := formatLastChecked(row.LastCheckedAt, now, int(settings.PortalCheckDays))
-	needsCheck := needsPortalCheck(row.Status)
+	careersURL := careerPortalURL(row.OrganizationCareersUrl)
+	needsCheck := needsPortalCheck(row.Status, careersURL)
 
 	appliedDays := 0
 	if activityDate, ok := applicationActivityDate(row); ok {
@@ -201,7 +202,7 @@ func (s *appStore) toAPIApplication(row database.ListApplicationsRow, changes []
 		ID:               row.ID,
 		OrganizationID:   row.OrganizationID,
 		OrganizationName: row.OrganizationName,
-		CareersURL:       nullStringValue(row.OrganizationCareersUrl),
+		CareersURL:       careersURL,
 		RoleTitle:        row.RoleTitle,
 		Status:           row.Status,
 		StatusLabel:      statusLabel,
@@ -329,7 +330,7 @@ func (s *appStore) listApplicationsAPI(ctx context.Context, q applicationQuery) 
 		}
 		if q.DueOnly {
 			_, _, isDue := formatLastChecked(row.LastCheckedAt, now, int(settings.PortalCheckDays))
-			if !needsPortalCheck(row.Status) || !isDue {
+			if !needsPortalCheck(row.Status, careerPortalURL(row.OrganizationCareersUrl)) || !isDue {
 				continue
 			}
 		}
@@ -701,7 +702,7 @@ func (s *appStore) listOrganizationsAPI(ctx context.Context, openOnly, missingPo
 	q := strings.ToLower(strings.TrimSpace(query))
 	out := make([]apiOrganization, 0, len(rows))
 	for _, row := range rows {
-		careersURL := nullStringValue(row.CareersUrl)
+		careersURL := careerPortalURL(row.CareersUrl)
 		needsPortal := careersURL == "" && row.OpenApplicationCount > 0
 		if openOnly && row.OpenApplicationCount == 0 {
 			continue
@@ -737,7 +738,7 @@ func (s *appStore) getOrganizationAPI(ctx context.Context, id int64) (apiOrganiz
 	if err != nil {
 		return apiOrganization{}, err
 	}
-	careersURL := nullStringValue(row.CareersUrl)
+	careersURL := careerPortalURL(row.CareersUrl)
 	return apiOrganization{
 		ID:                   row.ID,
 		Name:                 row.Name,
