@@ -5,7 +5,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 
-COPY main.go ./
+COPY *.go ./
 COPY db/migrations ./db/migrations
 COPY internal ./internal
 COPY web ./web

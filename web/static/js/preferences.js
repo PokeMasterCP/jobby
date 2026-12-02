@@ -1,7 +1,6 @@
 // Runs before the stylesheet so saved display preferences apply without a flash.
 (() => {
   const root = document.documentElement;
-  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
   root.classList.add("js");
 
   const read = (key) => {
@@ -13,14 +12,12 @@
     }
   };
 
+  // Dark is the default; light is an explicit opt-in.
   const applyTheme = () => {
-    const preference = read("jobby.theme");
-    const dark = preference === "dark" || (preference !== "light" && systemDark.matches);
-    root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.theme = read("jobby.theme") === "light" ? "light" : "dark";
   };
 
   applyTheme();
-  systemDark.addEventListener("change", applyTheme);
   window.addEventListener("storage", (event) => {
     if (event.key === "jobby.theme" || event.key === null) applyTheme();
   });

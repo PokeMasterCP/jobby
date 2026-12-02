@@ -1,31 +1,48 @@
 {{template "shell-start" .}}
 <main class="main" id="main-content" data-swap="main">
   <header class="page-header">
-    <div>
-      <p class="eyebrow">{{.OrganizationCount}} {{if eq .OrganizationCount 1}}organization{{else}}organizations{{end}} · {{.WithCareerPortal}} with a portal saved</p>
-      <h1>Organizations</h1>
-      {{if .MissingPortalCount}}<p class="lede"><strong class="is-due">{{.MissingPortalCount}} {{if eq .MissingPortalCount 1}}organization{{else}}organizations{{end}}</strong> with open applications {{if eq .MissingPortalCount 1}}has{{else}}have{{end}} no portal link. Add one to make portal checks a single click.</p>{{end}}
-    </div>
+    <h1>Organizations</h1>
+    <p class="page-meta">{{.OrganizationCount}} tracked · created automatically when you add an application</p>
   </header>
 
   {{if .Organizations}}
+    <dl class="metrics metrics-compact" aria-label="Summary">
+      <div class="metric">
+        <dt>Organizations</dt>
+        <dd class="metric-value">{{.OrganizationCount}}</dd>
+      </div>
+      <div class="metric">
+        <dt>With open roles</dt>
+        <dd class="metric-value">{{.ActiveCount}}</dd>
+      </div>
+      <div class="metric">
+        <dt>Portal saved</dt>
+        <dd class="metric-value">{{.WithCareerPortal}}</dd>
+      </div>
+      <div class="metric{{if .MissingPortalCount}} is-due{{end}}">
+        <dt>Missing portal</dt>
+        <dd class="metric-value">{{.MissingPortalCount}}</dd>
+        {{if .MissingPortalCount}}<dd class="metric-note">open roles without a link</dd>{{end}}
+      </div>
+    </dl>
+
     <div class="toolbar">
       <label class="search">
         {{template "icon" "search"}}
         <input type="search" placeholder="Search organizations" aria-label="Search organizations" autocomplete="off" data-search-input>
         <kbd aria-hidden="true">/</kbd>
       </label>
-      <div class="chips" role="group" aria-label="Show">
-        <button class="chip" type="button" data-chip="" aria-pressed="true">All<span>{{.OrganizationCount}}</span></button>
-        <button class="chip" type="button" data-chip="open" aria-pressed="false">Open applications<span>{{.ActiveCount}}</span></button>
-        <button class="chip" type="button" data-chip="missing" aria-pressed="false">Missing portal<span>{{.MissingPortalCount}}</span></button>
+      <div class="segmented-filter" role="group" aria-label="Show">
+        <button type="button" data-chip="" aria-pressed="true">All<span>{{.OrganizationCount}}</span></button>
+        <button type="button" data-chip="open" aria-pressed="false">Open roles<span>{{.ActiveCount}}</span></button>
+        <button type="button" data-chip="missing" aria-pressed="false">Missing portal<span>{{.MissingPortalCount}}</span></button>
       </div>
     </div>
   {{end}}
 
-  <section class="panel table-panel" aria-label="Organizations">
+  <section class="table" aria-label="Organizations">
     {{if .Organizations}}
-      <div class="table-head org-table-head" aria-hidden="true">
+      <div class="table-head org-table-head">
         <span>Organization</span>
         <span>Applications</span>
         <span>Career portal</span>
@@ -47,45 +64,42 @@
               data-application-count="{{.ApplicationCount}}"
               data-open-application-count="{{.OpenApplicationCount}}"
             >
-              <span class="org-mark {{.Mark}}" aria-hidden="true">{{.Initial}}</span>
               <span class="row-title"><strong>{{.Name}}</strong><span>{{if .LastApplied}}{{.LastApplied}}{{else}}No applications yet{{end}}</span></span>
             </button>
             <span class="cell org-apps">
               {{if .ApplicationCount}}
                 <span class="dots" aria-hidden="true">{{range .Applications}}<i class="{{.StatusClass}}" title="{{.RoleTitle}} · {{.StatusLabel}}"></i>{{end}}</span>
-                <a class="count-link" href="/applications?organization={{.ID}}">{{.ApplicationCount}} {{if eq .ApplicationCount 1}}application{{else}}applications{{end}}{{if .OpenApplicationCount}}<span> · {{.OpenApplicationCount}} open</span>{{end}}</a>
+                <a class="count-link" href="/?organization={{.ID}}">{{.ApplicationCount}} {{if eq .ApplicationCount 1}}role{{else}}roles{{end}}{{if .OpenApplicationCount}}<span> · {{.OpenApplicationCount}} open</span>{{end}}</a>
               {{else}}
                 <span class="muted">None yet</span>
               {{end}}
             </span>
             <span class="cell">
               {{if .CareersURL}}
-                <a class="portal-link" href="{{.CareersURL}}" target="_blank" rel="noreferrer">{{template "icon" "external"}}<span>{{.PortalLabel}}</span></a>
+                <a class="portal-link" href="{{.CareersURL}}" target="_blank" rel="noreferrer"><span>{{.PortalLabel}}</span>{{template "icon" "external"}}</a>
               {{else if .NeedsPortal}}
-                <span class="missing-portal is-needed">{{template "icon" "alert"}}Add a portal link</span>
+                <span class="missing-portal is-needed">Add a portal link</span>
               {{else}}
                 <span class="missing-portal">Not saved</span>
               {{end}}
             </span>
-            <span class="cell cell-end" aria-hidden="true"><span class="row-edit">{{template "icon" "pencil"}}Edit</span></span>
+            <span class="cell cell-end" aria-hidden="true"><span class="row-edit">Edit</span></span>
           </li>
         {{end}}
       </ol>
       <div class="empty-state" data-search-empty hidden>
-        <span class="empty-icon">{{template "icon" "search"}}</span>
         <h3>No matches</h3>
         <p>No organization matches this search and filter.</p>
       </div>
-      <footer class="panel-footer">
+      <footer class="table-footer">
         <span><span data-search-count>{{.OrganizationCount}}</span> of {{.OrganizationCount}} shown</span>
-        <span class="shortcut-hint">Organizations are created automatically when you add an application</span>
+        <span>Select a row to edit its name or portal link</span>
       </footer>
     {{else}}
       <div class="empty-state">
-        <span class="empty-icon">{{template "icon" "building"}}</span>
         <h3>No organizations yet</h3>
         <p>Organizations are added automatically when you track an application.</p>
-        <button class="button button-primary" type="button" data-open-create>{{template "icon" "plus"}}New application</button>
+        <button class="button button-primary" type="button" data-open-create>New role</button>
       </div>
     {{end}}
   </section>

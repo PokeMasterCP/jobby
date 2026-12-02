@@ -119,25 +119,23 @@
   const THEME_KEY = "jobby.theme";
   const readThemePreference = () => {
     try {
-      return localStorage.getItem(THEME_KEY) || "system";
+      return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
     } catch {
-      return "system";
+      return "dark";
     }
   };
 
   const setTheme = (preference) => {
     try {
-      if (preference === "system") {
-        localStorage.removeItem(THEME_KEY);
+      if (preference === "light") {
+        localStorage.setItem(THEME_KEY, "light");
       } else {
-        localStorage.setItem(THEME_KEY, preference);
+        localStorage.removeItem(THEME_KEY);
       }
     } catch {
       // The choice still applies to this page.
     }
-    const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const dark = preference === "dark" || (preference === "system" && systemDark);
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.documentElement.dataset.theme = preference === "light" ? "light" : "dark";
   };
 
   // New application dialog
@@ -467,6 +465,38 @@
     }
   });
 
+  // Agent / MCP dialog
+
+  const agentDialog = $("#agent-dialog");
+
+  const openAgentDialog = () => {
+    if (!agentDialog) return;
+    const origin = window.location.origin || "http://localhost:8080";
+    $$("[data-agent-url]", agentDialog).forEach((el) => {
+      el.textContent = origin + el.dataset.agentUrl;
+    });
+    const mcpCode = $('[data-agent-template="mcp"]', agentDialog);
+    if (mcpCode) {
+      mcpCode.textContent = JSON.stringify({
+        mcpServers: {
+          jobby: {
+            type: "http",
+            url: `${origin}/mcp`,
+          },
+        },
+      }, null, 2);
+    }
+    const queryCode = $('[data-agent-template="query"]', agentDialog);
+    if (queryCode) {
+      queryCode.textContent = `curl -s ${origin}/api/v1/summary\ncurl -s "${origin}/api/v1/applications?open_only=true"`;
+    }
+    const submitCode = $('[data-agent-template="submit"]', agentDialog);
+    if (submitCode) {
+      submitCode.textContent = `curl -s -X POST ${origin}/api/v1/applications \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "organization_name": "Acme Corp",\n    "role_title": "Senior Software Engineer",\n    "work_location": "remote",\n    "posting_url": "https://acme.example/jobs/42",\n    "salary_min": 160000,\n    "salary_max": 195000,\n    "notes": "Submitted by job search agent"\n  }'`;
+    }
+    openDialog(agentDialog);
+  };
+
   // Search
 
   const searchInput = () => $("[data-search-input]");
@@ -477,6 +507,11 @@
   const applySearch = () => {
     const input = searchInput();
     if (!input) return;
+    const chips = $$("[data-chip]");
+    if (activeChip && !chips.some((chip) => chip.dataset.chip === activeChip)) {
+      activeChip = "";
+    }
+    chips.forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.chip === activeChip)));
     const terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     const items = $$("[data-search-item]");
     let shown = 0;
@@ -493,8 +528,9 @@
       const term = $("[data-search-term]", empty);
       if (term) term.textContent = input.value.trim();
     }
-    const count = $("[data-search-count]");
-    if (count) count.textContent = shown;
+    $$("[data-search-count]").forEach((count) => {
+      count.textContent = shown;
+    });
   };
 
   let searchNavigation;
@@ -595,66 +631,6 @@
     }
   });
 
-  // Board drag and drop. Every card also opens the details panel, where the status can be changed without dragging.
-
-  let draggedCard = null;
-
-  const clearDropTargets = () => {
-    $$("[data-drop-status].is-over").forEach((zone) => zone.classList.remove("is-over"));
-  };
-
-  document.addEventListener("dragstart", (event) => {
-    const card = event.target.closest?.("[data-board-card]");
-    if (!card) return;
-    draggedCard = card;
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", $("[data-open-application]", card).dataset.applicationId);
-    card.classList.add("is-dragging");
-    document.body.classList.add("is-dragging-card");
-  });
-
-  document.addEventListener("dragend", () => {
-    draggedCard?.classList.remove("is-dragging");
-    draggedCard = null;
-    document.body.classList.remove("is-dragging-card");
-    clearDropTargets();
-  });
-
-  // Closed columns hold the specific drop zones, so the innermost target wins.
-  const dropTarget = (event) => (draggedCard ? event.target.closest?.("[data-drop-status]") : null);
-
-  document.addEventListener("dragover", (event) => {
-    const zone = dropTarget(event);
-    if (!zone) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    if (!zone.classList.contains("is-over")) {
-      clearDropTargets();
-      zone.classList.add("is-over");
-    }
-  });
-
-  document.addEventListener("dragleave", (event) => {
-    const zone = dropTarget(event);
-    if (zone && !zone.contains(event.relatedTarget)) zone.classList.remove("is-over");
-  });
-
-  document.addEventListener("drop", (event) => {
-    const zone = dropTarget(event);
-    if (!zone) return;
-    event.preventDefault();
-    const card = draggedCard;
-    const data = $("[data-open-application]", card).dataset;
-    const status = zone.dataset.dropStatus;
-    if (status === data.status) return;
-    const form = $("[data-board-form]");
-    form.action = `/applications/${data.applicationId}/status`;
-    form.elements.namedItem("status").value = status;
-    form.dataset.toast = `${data.organizationName} moved to ${zone.querySelector("h2")?.textContent || zone.textContent.trim()}`;
-    card.classList.add("is-busy");
-    submitInPlace(form).finally(() => card.classList.remove("is-busy"));
-  });
-
   // Global event delegation
 
   document.addEventListener("click", (event) => {
@@ -677,6 +653,21 @@
     }
     if (target.closest("[data-open-settings]")) {
       openSettings();
+      return;
+    }
+    if (target.closest("[data-open-agent]")) {
+      openAgentDialog();
+      return;
+    }
+    const copyButton = target.closest("[data-copy-target]");
+    if (copyButton) {
+      const source = document.getElementById(copyButton.dataset.copyTarget);
+      if (source && navigator.clipboard) {
+        navigator.clipboard.writeText(source.textContent).then(
+          () => toast("Copied to clipboard"),
+          () => toast("Unable to copy", "error"),
+        );
+      }
       return;
     }
     if (target.closest("[data-toggle-salaries]")) {

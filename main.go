@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,6 +54,7 @@ type overviewData struct {
 	layoutData
 	Greeting                  string
 	TodayLabel                string
+	OpenApplications          []applicationView
 	DueApplications           []portalApplicationView
 	ConversationApplications  []applicationView
 	NextCheck                 string
@@ -60,6 +62,9 @@ type overviewData struct {
 	RoundTotal                int
 	RoundPercent              int
 	QuietDueCount             int
+	QuietOpenCount            int
+	OpenRemoteCount           int
+	OpenLocalCount            int
 	Heatmap                   []heatmapWeekView
 	HeatmapTotal              int
 	AppliedCount              int
@@ -75,10 +80,13 @@ type overviewData struct {
 	ContactRate               int
 	OfferRate                 int
 	MedianOpenAge             string
+	MedianOpenAgeDays         int
 	MedianResponseTime        string
+	MedianResponseTimeDays    int
 	SalaryListedCount         int
 	SalaryCoverage            int
 	MedianOpenSalary          string
+	MedianOpenSalaryValue     int64
 	RemoteCount               int
 	LocalCount                int
 	RemotePercent             int
@@ -100,24 +108,30 @@ type heatmapDayView struct {
 
 type applicationsPageData struct {
 	layoutData
-	Applications        []applicationView
-	OrganizationOptions []organizationFilterOption
-	StatusTabs          []statusTabView
-	BoardColumns        []boardColumnView
-	FilteredCount       int
-	Filters             applicationFilters
-	HasFilters          bool
-	ClearURL            string
-	TableURL            string
-	BoardURL            string
-}
-
-type boardColumnView struct {
-	Label        string
-	Hint         string
-	Status       string
-	StatusClass  string
-	Applications []applicationView
+	Applications         []applicationView
+	OrganizationOptions  []organizationFilterOption
+	StatusTabs           []statusTabView
+	FilteredCount        int
+	FilteredOpenCount    int
+	FilteredDueCount     int
+	FilteredRemoteCount  int
+	FilteredLocalCount   int
+	FilteredMedianSalary string
+	AppliedCount         int
+	InContactCount       int
+	OfferCount           int
+	ConversationCount    int
+	ClosedCount          int
+	ContactRate          int
+	MedianResponseTime   string
+	MedianOpenSalary     string
+	OpenRemoteCount      int
+	OpenLocalCount       int
+	ApplicationsLast7    int
+	Filters              applicationFilters
+	HasFilters           bool
+	ClearURL             string
+	SortLinks            map[string]string
 }
 
 type statusTabView struct {
@@ -160,11 +174,11 @@ type organizationApplicationView struct {
 
 type applicationFilters struct {
 	Status         string
+	Location       string
 	Income         string
 	OrganizationID int64
 	Sort           string
 	Query          string
-	View           string
 }
 
 type organizationFilterOption struct {
@@ -254,12 +268,6 @@ type applicationFormInput struct {
 	Notes            sql.NullString
 }
 
-type overviewPageState struct {
-	ApplicationForm       applicationFormView
-	EditApplicationForm   applicationFormView
-	SelectedApplicationID int64
-}
-
 type applicationsPageState struct {
 	ApplicationForm       applicationFormView
 	EditApplicationForm   applicationFormView
@@ -287,7 +295,11 @@ type organizationFormInput struct {
 }
 
 func main() {
-	db, err := sql.Open("sqlite", "jobby.db")
+	dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
+	if dbPath == "" {
+		dbPath = "jobby.db"
+	}
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -307,6 +319,7 @@ func main() {
 	}
 
 	queries := database.New(db)
+	store := newAppStore(db, queries)
 
 	templates, err := template.ParseFS(appFS, "web/templates/*.html")
 	if err != nil {
@@ -319,6 +332,8 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+	registerAPIRoutes(mux, store)
+	registerMCPRoutes(mux, store)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
 	mux.HandleFunc("POST /settings", func(w http.ResponseWriter, r *http.Request) {
 		if !isSameOrigin(r) {
@@ -353,7 +368,7 @@ func main() {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		renderOverview(w, r, queries, templates, overviewPageState{}, http.StatusOK)
+		renderApplications(w, r.Context(), queries, templates, parseApplicationFilters(r.URL.Query()), applicationsPageState{}, http.StatusOK)
 	})
 	mux.HandleFunc("GET /applications", func(w http.ResponseWriter, r *http.Request) {
 		renderApplications(w, r.Context(), queries, templates, parseApplicationFilters(r.URL.Query()), applicationsPageState{}, http.StatusOK)
@@ -438,11 +453,11 @@ func main() {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		form, input := parseApplicationForm(r, false)
 		if form.HasErrors {
+			filters := applicationFilters{}
 			if referer, ok := applicationsReturnURL(r); ok {
-				renderApplications(w, r.Context(), queries, templates, parseApplicationFilters(referer.Query()), applicationsPageState{ApplicationForm: form}, http.StatusUnprocessableEntity)
-			} else {
-				renderOverview(w, r, queries, templates, overviewPageState{ApplicationForm: form}, http.StatusUnprocessableEntity)
+				filters = parseApplicationFilters(referer.Query())
 			}
+			renderApplications(w, r.Context(), queries, templates, filters, applicationsPageState{ApplicationForm: form}, http.StatusUnprocessableEntity)
 			return
 		}
 
@@ -513,17 +528,14 @@ func main() {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		form, input := parseApplicationForm(r, true)
 		if form.HasErrors {
+			filters := applicationFilters{}
 			if referer, ok := applicationsReturnURL(r); ok {
-				renderApplications(w, r.Context(), queries, templates, parseApplicationFilters(referer.Query()), applicationsPageState{
-					EditApplicationForm:   form,
-					SelectedApplicationID: applicationID,
-				}, http.StatusUnprocessableEntity)
-			} else {
-				renderOverview(w, r, queries, templates, overviewPageState{
-					EditApplicationForm:   form,
-					SelectedApplicationID: applicationID,
-				}, http.StatusUnprocessableEntity)
+				filters = parseApplicationFilters(referer.Query())
 			}
+			renderApplications(w, r.Context(), queries, templates, filters, applicationsPageState{
+				EditApplicationForm:   form,
+				SelectedApplicationID: applicationID,
+			}, http.StatusUnprocessableEntity)
 			return
 		}
 
@@ -693,28 +705,21 @@ func main() {
 		http.Redirect(w, r, applicationMutationReturnPath(r), http.StatusSeeOther)
 	})
 
-	addr := ":80"
+	addr := strings.TrimSpace(os.Getenv("ADDR"))
+	if addr == "" {
+		if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+			if strings.HasPrefix(port, ":") {
+				addr = port
+			} else {
+				addr = ":" + port
+			}
+		} else {
+			addr = ":80"
+		}
+	}
 	log.Printf("listening on %s", addr)
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatal(err)
-	}
-}
-
-func renderOverview(w http.ResponseWriter, r *http.Request, queries *database.Queries, templates *template.Template, state overviewPageState, status int) {
-	data, err := loadOverviewData(r.Context(), queries)
-	if err != nil {
-		log.Printf("list applications: %v", err)
-		http.Error(w, "Unable to load applications", http.StatusInternalServerError)
-		return
-	}
-	data.ApplicationForm = state.ApplicationForm
-	data.EditApplicationForm = state.EditApplicationForm
-	data.SelectedApplicationID = state.SelectedApplicationID
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := templates.ExecuteTemplate(w, "index.html", data); err != nil {
-		log.Printf("render overview: %v", err)
 	}
 }
 
@@ -771,12 +776,15 @@ func loadOverviewData(ctx context.Context, queries *database.Queries) (overviewD
 
 	now := time.Now().In(applicationLocation)
 	data := overviewData{
-		layoutData:         newLayoutData("dashboard", settings, applications, organizations, now),
-		Greeting:           greeting(now, settings.Name),
-		TodayLabel:         now.Format("Monday, January 2"),
-		MedianOpenAge:      "—",
-		MedianResponseTime: "—",
-		MedianOpenSalary:   "—",
+		layoutData:             newLayoutData("dashboard", settings, applications, organizations, now),
+		Greeting:               greeting(now, settings.Name),
+		TodayLabel:             now.Format("Monday, January 2"),
+		MedianOpenAge:          "—",
+		MedianOpenAgeDays:      -1,
+		MedianResponseTime:     "—",
+		MedianResponseTimeDays: -1,
+		MedianOpenSalary:       "—",
+		MedianOpenSalaryValue:  -1,
 	}
 	data.ReturnPath = "/"
 
@@ -850,7 +858,16 @@ func loadOverviewData(ctx context.Context, queries *database.Queries) (overviewD
 		if application.SalaryMin.Valid && application.SalaryMax.Valid {
 			openSalaryMidpoints = append(openSalaryMidpoints, application.SalaryMin.Int64+(application.SalaryMax.Int64-application.SalaryMin.Int64)/2)
 		}
+		if application.WorkLocation == "remote" {
+			data.OpenRemoteCount++
+		} else {
+			data.OpenLocalCount++
+		}
 		view := newApplicationView(application, history[application.ID], now, settings)
+		data.OpenApplications = append(data.OpenApplications, view)
+		if view.IsQuiet {
+			data.QuietOpenCount++
+		}
 		if !view.NeedsPortalCheck {
 			continue
 		}
@@ -885,18 +902,26 @@ func loadOverviewData(ctx context.Context, queries *database.Queries) (overviewD
 
 	if len(openAges) > 0 {
 		sort.Ints(openAges)
-		data.MedianOpenAge = fmt.Sprintf("%dd", medianInt(openAges))
+		medianAge := medianInt(openAges)
+		data.MedianOpenAgeDays = medianAge
+		data.MedianOpenAge = fmt.Sprintf("%dd", medianAge)
 	}
 	if len(responseTimes) > 0 {
 		sort.Ints(responseTimes)
-		data.MedianResponseTime = fmt.Sprintf("%dd", medianInt(responseTimes))
+		medianReply := medianInt(responseTimes)
+		data.MedianResponseTimeDays = medianReply
+		data.MedianResponseTime = fmt.Sprintf("%dd", medianReply)
 	}
 	if len(openSalaryMidpoints) > 0 {
 		sort.Slice(openSalaryMidpoints, func(i, j int) bool {
 			return openSalaryMidpoints[i] < openSalaryMidpoints[j]
 		})
-		data.MedianOpenSalary = compactSalary(medianInt64(openSalaryMidpoints))
+		medianSal := medianInt64(openSalaryMidpoints)
+		data.MedianOpenSalaryValue = medianSal
+		data.MedianOpenSalary = compactSalary(medianSal)
 	}
+
+	sortOpenApplications(data.OpenApplications)
 
 	for week := range heatmapWeeks {
 		start := heatmapStart.AddDate(0, 0, week*7)
@@ -1079,17 +1104,38 @@ func loadApplicationsPageData(ctx context.Context, queries *database.Queries, fi
 	}
 
 	now := time.Now().In(applicationLocation)
+	summary, err := loadOverviewData(ctx, queries)
+	if err != nil {
+		return applicationsPageData{}, err
+	}
 	data := applicationsPageData{
-		layoutData: newLayoutData("applications", settings, applications, organizations, now),
-		Filters:    filters,
-		HasFilters: filters.Income != "" || filters.OrganizationID != 0 || filters.Query != "",
-		ClearURL:   applicationsURL(applicationFilters{Status: filters.Status, View: filters.View}),
+		layoutData:         newLayoutData("applications", settings, applications, organizations, now),
+		AppliedCount:       summary.AppliedCount,
+		InContactCount:     summary.InContactCount,
+		OfferCount:         summary.OfferCount,
+		ConversationCount:  summary.InContactCount + summary.OfferCount,
+		ClosedCount:        summary.ClosedCount,
+		ContactRate:        summary.ContactRate,
+		MedianResponseTime: summary.MedianResponseTime,
+		MedianOpenSalary:   summary.MedianOpenSalary,
+		OpenRemoteCount:    summary.OpenRemoteCount,
+		OpenLocalCount:     summary.OpenLocalCount,
+		ApplicationsLast7:  summary.ApplicationsLast7,
+		Filters:            filters,
+		HasFilters:         filters.Location != "" || filters.Income != "" || filters.OrganizationID != 0 || filters.Query != "",
+		ClearURL:           applicationsURL(applicationFilters{Status: filters.Status}),
 	}
 	data.ReturnPath = applicationsURL(filters)
-	tableFilters, boardFilters := filters, filters
-	tableFilters.View = ""
-	boardFilters.View, boardFilters.Status = "board", ""
-	data.TableURL, data.BoardURL = applicationsURL(tableFilters), applicationsURL(boardFilters)
+	// Column headers toggle their sort; selecting the active one returns to newest first.
+	data.SortLinks = make(map[string]string)
+	for _, key := range []string{"company", "salary", "applied", "checked"} {
+		sortFilters := filters
+		sortFilters.Sort = key
+		if filters.Sort == key {
+			sortFilters.Sort = ""
+		}
+		data.SortLinks[key] = applicationsURL(sortFilters)
+	}
 	for _, organization := range organizations {
 		data.OrganizationOptions = append(data.OrganizationOptions, organizationFilterOption{
 			ID:   organization.ID,
@@ -1132,30 +1178,33 @@ func loadApplicationsPageData(ctx context.Context, queries *database.Queries, fi
 		}
 	}
 	sortApplications(matched, filters.Sort)
+	filteredSalaries := make([]int64, 0, len(matched))
 	for _, application := range matched {
-		data.Applications = append(data.Applications, newApplicationView(application, history[application.ID], now, settings))
+		view := newApplicationView(application, history[application.ID], now, settings)
+		data.Applications = append(data.Applications, view)
+		if isOpenStatus(application.Status) {
+			data.FilteredOpenCount++
+		}
+		if view.LastCheckedIsDue {
+			data.FilteredDueCount++
+		}
+		if application.WorkLocation == "remote" {
+			data.FilteredRemoteCount++
+		} else {
+			data.FilteredLocalCount++
+		}
+		if application.SalaryMin.Valid && application.SalaryMax.Valid {
+			filteredSalaries = append(filteredSalaries, application.SalaryMin.Int64+(application.SalaryMax.Int64-application.SalaryMin.Int64)/2)
+		}
 	}
 	data.FilteredCount = len(data.Applications)
-
-	if filters.View == "board" {
-		data.BoardColumns = []boardColumnView{
-			{Label: "Applied", Hint: "Waiting to hear back", Status: "applied", StatusClass: "status-applied"},
-			{Label: "Interviewing", Hint: "Talking with the team", Status: "in_contact", StatusClass: "status-contact"},
-			{Label: "Offer", Hint: "Waiting on your decision", Status: "offer", StatusClass: "status-offer"},
-			{Label: "Closed", Hint: "Rejected, no response, or withdrawn", StatusClass: "status-closed"},
-		}
-		for _, application := range data.Applications {
-			column := 3
-			switch application.Status {
-			case "applied":
-				column = 0
-			case "in_contact":
-				column = 1
-			case "offer":
-				column = 2
-			}
-			data.BoardColumns[column].Applications = append(data.BoardColumns[column].Applications, application)
-		}
+	if len(filteredSalaries) > 0 {
+		sort.Slice(filteredSalaries, func(i, j int) bool {
+			return filteredSalaries[i] < filteredSalaries[j]
+		})
+		data.FilteredMedianSalary = compactSalary(medianInt64(filteredSalaries))
+	} else {
+		data.FilteredMedianSalary = "—"
 	}
 
 	return data, nil
@@ -1165,6 +1214,9 @@ func applicationsURL(filters applicationFilters) string {
 	query := url.Values{}
 	if filters.Status != "" {
 		query.Set("status", filters.Status)
+	}
+	if filters.Location != "" {
+		query.Set("location", filters.Location)
 	}
 	if filters.Income != "" {
 		query.Set("income", filters.Income)
@@ -1178,10 +1230,7 @@ func applicationsURL(filters applicationFilters) string {
 	if filters.Query != "" {
 		query.Set("q", filters.Query)
 	}
-	if filters.View != "" {
-		query.Set("view", filters.View)
-	}
-	return (&url.URL{Path: "/applications", RawQuery: query.Encode()}).RequestURI()
+	return (&url.URL{Path: "/", RawQuery: query.Encode()}).RequestURI()
 }
 
 func sortApplications(applications []database.ListApplicationsRow, order string) {
@@ -1203,6 +1252,10 @@ func sortApplications(applications []database.ListApplicationsRow, order string)
 				return !first.Valid
 			}
 			return first.String < second.String
+		})
+	case "company":
+		sort.SliceStable(applications, func(i, j int) bool {
+			return strings.ToLower(applications[i].OrganizationName) < strings.ToLower(applications[j].OrganizationName)
 		})
 	}
 }
@@ -1267,6 +1320,11 @@ func parseApplicationFilters(values url.Values) applicationFilters {
 		filters.Status = status
 	}
 
+	location := strings.ToLower(strings.TrimSpace(values.Get("location")))
+	if location == "remote" || location == "local" {
+		filters.Location = location
+	}
+
 	income := strings.TrimSpace(values.Get("income"))
 	switch income {
 	case "listed", "75000", "100000", "125000", "150000":
@@ -1279,19 +1337,13 @@ func parseApplicationFilters(values url.Values) applicationFilters {
 	}
 
 	switch sortOrder := values.Get("sort"); sortOrder {
-	case "applied", "salary", "checked":
+	case "applied", "salary", "checked", "company":
 		filters.Sort = sortOrder
 	}
 
 	query := normalizeSingleLine(values.Get("q"))
 	if utf8.ValidString(query) && utf8.RuneCountInString(query) <= 100 {
 		filters.Query = query
-	}
-
-	// The board groups every status into columns, so it ignores the status filter.
-	if values.Get("view") == "board" {
-		filters.View = "board"
-		filters.Status = ""
 	}
 	return filters
 }
@@ -1311,6 +1363,9 @@ func applicationMatchesFilters(application database.ListApplicationsRow, filters
 		if application.Status != filters.Status {
 			return false
 		}
+	}
+	if filters.Location != "" && application.WorkLocation != filters.Location {
+		return false
 	}
 	if filters.OrganizationID != 0 && application.OrganizationID != filters.OrganizationID {
 		return false
@@ -1341,7 +1396,7 @@ func applicationsReturnURL(r *http.Request) (*url.URL, bool) {
 		source = r.Referer()
 	}
 	referer, err := url.Parse(source)
-	if err != nil || referer.Path != "/applications" {
+	if err != nil || (referer.Path != "/" && referer.Path != "/applications") {
 		return nil, false
 	}
 	return referer, true

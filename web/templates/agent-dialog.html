@@ -1,0 +1,78 @@
+{{define "agent-dialog"}}
+<dialog class="modal modal-wide" id="agent-dialog" aria-labelledby="agent-dialog-title">
+  <div class="modal-panel">
+    <header class="modal-header">
+      <div>
+        <h2 id="agent-dialog-title">Agent access</h2>
+        <p>Let AI agents read and submit roles through MCP or the JSON API. No authentication; keep Jobby bound to localhost.</p>
+      </div>
+      <button class="icon-button" type="button" data-close aria-label="Close">{{template "icon" "x"}}</button>
+    </header>
+
+    <div class="modal-body agent-body">
+      <section class="agent-section">
+        <div class="agent-section-head">
+          <h3>MCP server</h3>
+          <code class="endpoint" data-agent-url="/mcp">http://localhost:8080/mcp</code>
+        </div>
+        <p>Add Jobby to Antigravity, Claude Code, Cursor, or any client that supports Streamable HTTP.</p>
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>Client config</span>
+            <button class="button button-ghost button-small" type="button" data-copy-target="agent-mcp-config">{{template "icon" "copy"}}Copy</button>
+          </div>
+          <pre><code id="agent-mcp-config" data-agent-template="mcp">{
+  "mcpServers": {
+    "jobby": {
+      "type": "http",
+      "url": "http://localhost:8080/mcp"
+    }
+  }
+}</code></pre>
+        </div>
+        <p class="tool-list"><span>Tools</span> get_summary, list_applications, get_application, submit_application, update_application, update_application_status, mark_application_checked, delete_application, list_organizations, update_organization</p>
+      </section>
+
+      <section class="agent-section">
+        <div class="agent-section-head">
+          <h3>JSON API</h3>
+          <code class="endpoint" data-agent-url="/api/v1">http://localhost:8080/api/v1</code>
+        </div>
+        <p>For scripts and cron jobs. The full contract is at <a href="/api/v1/schema" target="_blank" rel="noreferrer">/api/v1/schema</a>.</p>
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>Query open roles</span>
+            <button class="button button-ghost button-small" type="button" data-copy-target="agent-curl-query">{{template "icon" "copy"}}Copy</button>
+          </div>
+          <pre><code id="agent-curl-query" data-agent-template="query">curl -s http://localhost:8080/api/v1/summary
+curl -s "http://localhost:8080/api/v1/applications?open_only=true"</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>Submit a role</span>
+            <button class="button button-ghost button-small" type="button" data-copy-target="agent-curl-submit">{{template "icon" "copy"}}Copy</button>
+          </div>
+          <pre><code id="agent-curl-submit" data-agent-template="submit">curl -s -X POST http://localhost:8080/api/v1/applications \
+  -H "Content-Type: application/json" \
+  -d '{
+    "organization_name": "Acme Corp",
+    "role_title": "Senior Software Engineer",
+    "work_location": "remote",
+    "posting_url": "https://acme.example/jobs/42",
+    "salary_min": 160000,
+    "salary_max": 195000,
+    "notes": "Submitted by job search agent"
+  }'</code></pre>
+        </div>
+      </section>
+    </div>
+
+    <footer class="modal-footer">
+      <span></span>
+      <div class="modal-actions">
+        <button class="button button-primary" type="button" data-close>Done</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+{{end}}

@@ -25,6 +25,42 @@ func (q *Queries) CreateStatusChange(ctx context.Context, arg CreateStatusChange
 	return err
 }
 
+const listApplicationStatusChanges = `-- name: ListApplicationStatusChanges :many
+SELECT application_id, status, changed_at
+FROM application_status_changes
+WHERE application_id = ?
+ORDER BY changed_at, id
+`
+
+type ListApplicationStatusChangesRow struct {
+	ApplicationID int64
+	Status        string
+	ChangedAt     string
+}
+
+func (q *Queries) ListApplicationStatusChanges(ctx context.Context, applicationID int64) ([]ListApplicationStatusChangesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listApplicationStatusChanges, applicationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListApplicationStatusChangesRow
+	for rows.Next() {
+		var i ListApplicationStatusChangesRow
+		if err := rows.Scan(&i.ApplicationID, &i.Status, &i.ChangedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStatusChanges = `-- name: ListStatusChanges :many
 SELECT application_id, status, changed_at
 FROM application_status_changes

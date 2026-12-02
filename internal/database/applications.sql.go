@@ -94,6 +94,72 @@ func (q *Queries) DeleteApplication(ctx context.Context, id int64) (int64, error
 	return id_2, err
 }
 
+const getApplication = `-- name: GetApplication :one
+SELECT
+    applications.id,
+    applications.organization_id,
+    organizations.name AS organization_name,
+    organizations.careers_url AS organization_careers_url,
+    applications.role_title,
+    applications.status,
+    applications.posting_url,
+    applications.salary_min,
+    applications.salary_max,
+    applications.work_location,
+    applications.applied_at,
+    applications.status_changed_at,
+    applications.last_checked_at,
+    applications.notes,
+    applications.created_at,
+    applications.updated_at
+FROM applications
+JOIN organizations ON organizations.id = applications.organization_id
+WHERE applications.id = ?
+`
+
+type GetApplicationRow struct {
+	ID                     int64
+	OrganizationID         int64
+	OrganizationName       string
+	OrganizationCareersUrl sql.NullString
+	RoleTitle              string
+	Status                 string
+	PostingUrl             sql.NullString
+	SalaryMin              sql.NullInt64
+	SalaryMax              sql.NullInt64
+	WorkLocation           string
+	AppliedAt              sql.NullString
+	StatusChangedAt        string
+	LastCheckedAt          sql.NullString
+	Notes                  sql.NullString
+	CreatedAt              string
+	UpdatedAt              string
+}
+
+func (q *Queries) GetApplication(ctx context.Context, id int64) (GetApplicationRow, error) {
+	row := q.db.QueryRowContext(ctx, getApplication, id)
+	var i GetApplicationRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.OrganizationName,
+		&i.OrganizationCareersUrl,
+		&i.RoleTitle,
+		&i.Status,
+		&i.PostingUrl,
+		&i.SalaryMin,
+		&i.SalaryMax,
+		&i.WorkLocation,
+		&i.AppliedAt,
+		&i.StatusChangedAt,
+		&i.LastCheckedAt,
+		&i.Notes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listApplications = `-- name: ListApplications :many
 SELECT
     applications.id,
