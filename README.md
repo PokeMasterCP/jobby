@@ -1,21 +1,20 @@
 # Jobby
 
-Jobby is a local-first job application tracker. It keeps applications, organizations, status changes, salary ranges, posting links, notes, and career-portal checks in a single SQLite database.
+Jobby is a private personal job application tracker. It keeps applications, organizations, status changes, salary ranges, posting links, notes, and career-portal checks in a single SQLite database.
 
-The application is intentionally designed for one person running it on their own machine. It has no accounts or authentication and should not be exposed directly to the public internet.
+The application is designed for private, single-user use (such as a home lab or private network). It has no accounts or authentication—keep this instance private and do not expose it to the public internet.
 
 ## Features
 
-- A **Today** view that leads with what needs doing: a daily portal round with progress for the day, one-click "open portal" and "mark checked", and a one-click close as No response for applications that have gone too long without a reply (30 days by default). It also shows active conversations, pipeline counts, a 16-week activity heatmap, and outcomes including the median time to a reply.
-- Track open and closed job applications with salary ranges, work location, application dates, links, and notes.
-- Move applications through Applied, Interviewing, and Offer, or close them as Rejected, No response, or Withdrawn, from a details panel; status changes and portal checks update the page in place.
-- Search, filter by status, salary, and organization, and sort the full application list as a table, or switch to a **board** with a column per stage and drag cards between columns to change their status.
-- Surface open applications that have a career portal and are due for a portal check, using your chosen interval (seven days by default). Applications whose organization has no portal are left out of the check.
-- Reuse organizations across applications and maintain their career-portal URLs; the directory shows each organization's applications by status and filters to organizations with open applications or with open applications but no portal link.
+- A unified **Applications** workspace (`/`) with high-level metrics at the top (open roles, interviews & offers, response rate, portal checks due, and median open salary) above a full filterable, sortable table of all applications (filter by status tab, location, salary, organization, or text search; sort by newest, applied date, salary, last check, or company A–Z).
+- **Headless AI Agent access** via both a **Streamable HTTP MCP server** (`POST /mcp`) and a **JSON REST API** (`/api/v1/...`), plus an in-app **Agent access** dialog with copyable client config and `curl` snippets populated with the current host URL.
+- Track open and closed job applications with salary ranges, work location, application dates, links, notes, and full status history timelines.
+- Move applications through Applied, Interviewing, and Offer, or close them as Rejected, No response, or Withdrawn, and mark portal checks complete in place.
+- Reuse organizations across applications and maintain their career-portal URLs in the **Organizations** directory. Open applications with a saved career portal surface when a portal check is due; applications whose organization has no portal are excluded from portal checks.
 - Hide salary amounts with one click for screen sharing.
-- Keyboard shortcuts: <kbd>N</kbd> for a new application, <kbd>/</kbd> to search, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> to save a dialog.
-- Light and dark themes: follow the system setting or pick one under Settings → Appearance. The layout also works on phones.
-- Store all data locally in SQLite.
+- Keyboard shortcuts: <kbd>N</kbd> for a new role, <kbd>/</kbd> to search/filter, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> to save a dialog.
+- Dark-first design with an optional Light mode under Settings → Appearance, responsive on desktop and mobile.
+- Store all data in a single SQLite database.
 
 ## Technology
 
@@ -34,27 +33,27 @@ Docker is the expected way to build and run Jobby. Build the image from the repo
 docker build -t jobby .
 ```
 
-Run it with a persistent local data directory:
+Run it with a persistent data directory:
 
 ```sh
 mkdir -p data
 docker run --rm \
   --name jobby \
-  -p 127.0.0.1:8080:80 \
+  -p 8080:80 \
   -v "$PWD/data:/data" \
   jobby
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The container uses `/data` as its working directory, so the SQLite database is stored at `data/jobby.db` on the host. `$PWD/data` gives Docker the absolute path to the `data` directory under your current terminal directory. Migrations run automatically at startup.
+Open Jobby at your container's private address (for example `http://<jobby-host>:8080`). The container uses `/data` as its working directory, so the SQLite database is stored at `data/jobby.db` on the host. Migrations run automatically at startup.
 
-The application listens on port `80` on all container interfaces. The port mapping above exposes it on host port `8080` and keeps access limited to the local machine. Rebuild the image and recreate the container after changing the code.
+The application listens on port `80` on all container interfaces. Keep the published port on a private network (home lab, VPN, or private LAN) since Jobby has no authentication. Rebuild the image and recreate the container after changing the code.
 
 ## Development
 
 For development checks, install Go 1.27 or newer. Format and verify the Go code:
 
 ```sh
-gofmt -w main.go
+gofmt -w *.go
 go test ./...
 go vet ./...
 ```
@@ -67,19 +66,69 @@ sqlc generate
 
 Do not edit files in `internal/database` manually; they are generated by `sqlc`.
 
-## Internal HTTP requests
+## AI Agent API & MCP
 
-Jobby does not expose a supported public API or command-line interface. The GUI submits HTML forms using `application/x-www-form-urlencoded` requests. This section documents that internal request contract for development and maintenance.
+Jobby exposes two headless interfaces with no authentication—keep this instance private:
+
+### Streamable HTTP MCP Server (`POST /mcp`)
+
+Configure any MCP-compatible client (Antigravity, Claude Code, Cursor, Codex, etc.) with your Jobby instance URL:
+
+```json
+{
+  "mcpServers": {
+    "jobby": {
+      "type": "http",
+      "url": "http://<jobby-host>/mcp"
+    }
+  }
+}
+```
+
+Available MCP tools: `get_summary`, `list_applications`, `get_application`, `submit_application`, `update_application`, `update_application_status`, `mark_application_checked`, `delete_application`, `list_organizations`, and `update_organization`.
+
+Available MCP resources: `jobby://summary`, `jobby://applications/open`, `jobby://applications/due`, and `jobby://organizations`.
+
+### JSON REST API (`/api/v1/...`)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/schema` | Self-describing JSON API & MCP manifest |
+| `GET` | `/api/v1/summary` | Pipeline counts, open role summary, and metrics |
+| `GET` | `/api/v1/applications` | Query applications (`status`, `open_only`, `due_only`, `quiet_only`, `work_location`, `income`, `organization_id`, `organization`, `q`, `sort`, `limit`) |
+| `POST` | `/api/v1/applications` | Submit a new role (returns `201 Created`) |
+| `GET` | `/api/v1/applications/{id}` | Get application details and `status_history` |
+| `PATCH` | `/api/v1/applications/{id}` | Partially update application fields |
+| `PUT` | `/api/v1/applications/{id}` | Replace all editable application fields |
+| `POST` | `/api/v1/applications/{id}/status` | Change status (`{"status": "in_contact"}`) |
+| `POST` | `/api/v1/applications/{id}/checked` | Mark career portal checked now |
+| `DELETE` | `/api/v1/applications/{id}` | Delete application (`204 No Content`) |
+| `GET` | `/api/v1/organizations` | List organizations (`open_only`, `missing_portal`, `q`) |
+| `GET` | `/api/v1/organizations/{id}` | Get organization and its linked applications |
+| `PATCH` | `/api/v1/organizations/{id}` | Update organization `name` and/or `careers_url` |
+| `GET` / `PATCH` | `/api/v1/settings` | Read or update workspace settings |
+
+## Running directly with Go
+
+You can also run Jobby directly with Go using optional `PORT` (or `ADDR`) and `DB_PATH` environment variables:
+
+```sh
+PORT=8080 DB_PATH=data/jobby.db go run .
+```
+
+## Internal HTTP requests (Browser UI)
+
+The GUI submits HTML forms using `application/x-www-form-urlencoded` requests. This section documents that internal request contract for development and maintenance.
 
 Application and organization mutations return `303 See Other` and redirect the browser to the relevant HTML view. Settings return `204 No Content` and the dialog reloads the current view.
 
 ### Settings
 
-The Settings dialog saves your optional name, a portal-check interval, and a close-out suggestion threshold, each interval 1–365 whole calendar days. Settings are stored in SQLite and shared across this local workspace. Open applications with a saved career portal become due when the days since their last check reach the interval; never-checked applications with a portal are always due. A null, empty, or whitespace-only portal counts as no portal, so those applications are not part of the check. Changing the interval does not change existing check timestamps or weekly activity metrics. Applications still marked Applied once the close-out threshold (30 days by default) has passed since they were sent get a one-click close as No response in the portal round.
+The Settings dialog saves your optional name, a portal-check interval, and a close-out suggestion threshold, each interval 1–365 whole calendar days. Settings are stored in SQLite and shared across your Jobby instance. Open applications with a saved career portal become due when the days since their last check reach the interval; never-checked applications with a portal are always due. A null, empty, or whitespace-only portal counts as no portal, so those applications are not part of the check. Changing the interval does not change existing check timestamps or weekly activity metrics.
 
 `POST /settings` accepts `name` (up to 100 characters), `portal_check_days`, and `quiet_after_days`. It returns `204` on success or `422` for invalid values. The dialog reloads the current page after saving, preserving application filters.
 
-The Settings dialog also has an **Appearance** choice (System, Light, or Dark), remembered in the current browser and applied immediately. System follows the operating system and updates when it changes.
+The Settings dialog also has an **Appearance** choice (Dark or Light), remembered in the current browser and applied immediately.
 
 The Settings dialog, and the eye button in the sidebar, include **Hide salaries**, an immediate display preference remembered in the current browser. It masks salary amounts and editable salary fields without changing stored values. This is visual masking for screen sharing, not access control; values remain in the page data.
 

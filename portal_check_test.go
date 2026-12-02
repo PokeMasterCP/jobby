@@ -107,34 +107,6 @@ func TestPortalCheckSelectsOnlyOpenApplicationsWithPortal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var overviewHTML bytes.Buffer
-	if err := templates.ExecuteTemplate(&overviewHTML, "index.html", overview); err != nil {
-		t.Fatal(err)
-	}
-	round := between(overviewHTML.String(), `id="round-title"`, `id="conversations-title"`)
-	if !strings.Contains(round, "4 portals to check") && !strings.Contains(overviewHTML.String(), "4 portals to check") {
-		t.Fatal("today page did not show 4 portals to check")
-	}
-	for _, role := range []string{"Research Scientist", "Staff Engineer", "Recruiter Screen", "Seven Day Check"} {
-		if !strings.Contains(round, role) {
-			t.Fatalf("portal round missing %s", role)
-		}
-	}
-	for _, role := range []string{"Copywriter", "Data Analyst", "Product Designer", "Account Executive", "Director", "Walked Away", "Six Day Check", "Checked Today"} {
-		if strings.Contains(round, role) {
-			t.Fatalf("portal round included %s", role)
-		}
-	}
-	if !strings.Contains(round, `href="https://jobs.padded.test/openings"`) {
-		t.Fatal("padded portal URL was not trimmed in the round")
-	}
-	conversations := between(overviewHTML.String(), `id="conversations-title"`, `id="activity-title"`)
-	if strings.Contains(between(conversations, "Product Designer", "</li>"), "Check due") {
-		t.Fatal("interview without a portal was marked check due")
-	}
-	if !strings.Contains(between(conversations, "Recruiter Screen", "</li>"), "Check due") {
-		t.Fatal("interview with a due portal was not marked check due")
-	}
 
 	applications, err := loadApplicationsPageData(ctx, queries, applicationFilters{})
 	if err != nil {
@@ -148,8 +120,9 @@ func TestPortalCheckSelectsOnlyOpenApplicationsWithPortal(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := applicationsHTML.String()
-	if !strings.Contains(page, "4 portal checks due today") {
-		t.Fatal("applications page did not show 4 portal checks due today")
+	dueMetric := between(page, "Portal checks due", "Median open salary")
+	if !strings.Contains(dueMetric, `<dd class="metric-value">4</dd>`) {
+		t.Fatalf("applications page did not show 4 portal checks due:\n%s", dueMetric)
 	}
 	assertApplicationCheck := func(role, portalCheck, due, careersURL string) {
 		t.Helper()

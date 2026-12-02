@@ -1,41 +1,66 @@
 {{template "shell-start" .}}
 <main class="main" id="main-content" data-swap="main">
   <header class="page-header">
-    <div>
-      <p class="eyebrow">{{.ApplicationCount}} total · {{.OpenCount}} open</p>
-      <h1>Applications</h1>
-      {{if .DueCount}}<p class="lede"><a href="/">{{.DueCount}} portal {{if eq .DueCount 1}}check{{else}}checks{{end}} due today{{template "icon" "arrow-right"}}</a></p>{{end}}
-    </div>
-    <nav class="view-switch" aria-label="View">
-      <a href="{{.TableURL}}" {{if ne .Filters.View "board"}}aria-current="page"{{end}}>{{template "icon" "rows"}}Table</a>
-      <a href="{{.BoardURL}}" {{if eq .Filters.View "board"}}aria-current="page"{{end}}>{{template "icon" "grid"}}Board</a>
-    </nav>
+    <h1>Applications</h1>
+    <p class="page-meta">{{.ApplicationCount}} tracked · {{.OpenCount}} open · {{.ClosedCount}} closed</p>
   </header>
 
-  {{if ne .Filters.View "board"}}
+  {{if .ApplicationCount}}
+  <dl class="metrics" aria-label="Summary">
+    <div class="metric">
+      <dt>Open</dt>
+      <dd class="metric-value">{{.OpenCount}}</dd>
+      <dd class="metric-note">{{.AppliedCount}} applied · {{.InContactCount}} interviewing</dd>
+    </div>
+    <div class="metric">
+      <dt>Interviews &amp; offers</dt>
+      <dd class="metric-value">{{.ConversationCount}}</dd>
+      <dd class="metric-note">{{.OfferCount}} {{if eq .OfferCount 1}}offer{{else}}offers{{end}}</dd>
+    </div>
+    <div class="metric">
+      <dt>Response rate</dt>
+      <dd class="metric-value">{{.ContactRate}}%</dd>
+      <dd class="metric-note">{{.MedianResponseTime}} median reply</dd>
+    </div>
+    <div class="metric{{if .DueCount}} is-due{{end}}">
+      <dt>Portal checks due</dt>
+      <dd class="metric-value">{{.DueCount}}</dd>
+      <dd class="metric-note">every {{.Settings.PortalCheckDays}} days</dd>
+    </div>
+    <div class="metric">
+      <dt>Median open salary</dt>
+      <dd class="metric-value"><span class="salary"><span class="salary-value">{{.MedianOpenSalary}}</span><span class="salary-mask" aria-label="Salary hidden">•••••</span></span></dd>
+      <dd class="metric-note">{{.ApplicationsLast7}} sent in the last 7 days</dd>
+    </div>
+  </dl>
+  {{end}}
+
   <nav class="tabs" aria-label="Filter by status">
     {{range .StatusTabs}}
       <a href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}}<span>{{.Count}}</span></a>
     {{end}}
   </nav>
-  {{end}}
 
-  <form class="toolbar" method="get" action="/applications" data-filter-form>
+  <form class="toolbar" method="get" action="/" data-filter-form>
     {{with .Filters.Status}}<input type="hidden" name="status" value="{{.}}">{{end}}
-    {{with .Filters.View}}<input type="hidden" name="view" value="{{.}}">{{end}}
     <label class="search">
       {{template "icon" "search"}}
       <input type="search" name="q" value="{{.Filters.Query}}" placeholder="Search organization, role, or notes" aria-label="Search applications" autocomplete="off" data-search-input data-server-query="{{.Filters.Query}}">
       <kbd aria-hidden="true">/</kbd>
     </label>
     <div class="toolbar-filters">
+      <select class="select" name="location" aria-label="Location" data-autosubmit>
+        <option value="">Any location</option>
+        <option value="remote" {{if eq .Filters.Location "remote"}}selected{{end}}>Remote</option>
+        <option value="local" {{if eq .Filters.Location "local"}}selected{{end}}>Local</option>
+      </select>
       <select class="select" name="income" aria-label="Salary" data-autosubmit>
         <option value="">Any salary</option>
         <option value="listed" {{if eq .Filters.Income "listed"}}selected{{end}}>Salary listed</option>
-        <option value="75000" {{if eq .Filters.Income "75000"}}selected{{end}}>Reaches $75K+</option>
-        <option value="100000" {{if eq .Filters.Income "100000"}}selected{{end}}>Reaches $100K+</option>
-        <option value="125000" {{if eq .Filters.Income "125000"}}selected{{end}}>Reaches $125K+</option>
-        <option value="150000" {{if eq .Filters.Income "150000"}}selected{{end}}>Reaches $150K+</option>
+        <option value="75000" {{if eq .Filters.Income "75000"}}selected{{end}}>$75K+</option>
+        <option value="100000" {{if eq .Filters.Income "100000"}}selected{{end}}>$100K+</option>
+        <option value="125000" {{if eq .Filters.Income "125000"}}selected{{end}}>$125K+</option>
+        <option value="150000" {{if eq .Filters.Income "150000"}}selected{{end}}>$150K+</option>
       </select>
       <select class="select" name="organization" aria-label="Organization" data-autosubmit>
         <option value="">All organizations</option>
@@ -46,87 +71,32 @@
         <option value="applied" {{if eq .Filters.Sort "applied"}}selected{{end}}>Applied date</option>
         <option value="salary" {{if eq .Filters.Sort "salary"}}selected{{end}}>Highest salary</option>
         <option value="checked" {{if eq .Filters.Sort "checked"}}selected{{end}}>Longest since check</option>
+        <option value="company" {{if eq .Filters.Sort "company"}}selected{{end}}>Company A–Z</option>
       </select>
       <button class="button" type="submit" data-no-js>Apply</button>
-      {{if .HasFilters}}<a class="button button-ghost" href="{{.ClearURL}}">{{template "icon" "x"}}Clear</a>{{end}}
+      {{if .HasFilters}}<a class="button button-ghost" href="{{.ClearURL}}">Clear filters</a>{{end}}
     </div>
   </form>
 
-  {{if eq .Filters.View "board"}}
-    {{if .ApplicationCount}}
-      <div class="board" data-board>
-        {{range .BoardColumns}}
-          <section class="board-column {{.StatusClass}}" aria-label="{{.Label}}" {{with .Status}}data-drop-status="{{.}}"{{end}}>
-            <header class="board-column-header">
-              <h2>{{.Label}}</h2>
-              <span class="board-count">{{len .Applications}}</span>
-              <p>{{.Hint}}</p>
-            </header>
-            {{if not .Status}}
-              <div class="board-drop-zones" aria-hidden="true">
-                <span class="status-rejected" data-drop-status="rejected_after_contact">Rejected</span>
-                <span class="status-closed" data-drop-status="rejected_no_contact">No response</span>
-                <span class="status-withdrawn" data-drop-status="withdrawn">Withdrawn</span>
-              </div>
-            {{end}}
-            <ol class="board-cards">
-              {{range .Applications}}
-                <li class="board-card" draggable="true" data-board-card data-search-item data-search-text="{{.OrganizationName}} {{.RoleTitle}} {{.Notes}}">
-                  <button class="board-card-link" type="button" aria-haspopup="dialog" {{template "application-data" .}}>
-                    <span class="board-card-org">{{template "org-mark" .}}<strong>{{.OrganizationName}}</strong></span>
-                    <span class="board-card-role">{{.RoleTitle}}</span>
-                    <span class="board-card-meta">
-                      {{if not (eq .Status "applied" "in_contact" "offer")}}{{template "status-dot" .}}{{end}}
-                      {{if ne .Salary "Not listed"}}<span>{{template "salary" .Salary}}</span>{{end}}
-                      <span>{{.Location}}</span>
-                      <span>{{.AppliedAgo}}</span>
-                      {{if .LastCheckedIsDue}}<span class="badge badge-due">{{template "icon" "clock"}}Check due</span>{{end}}
-                    </span>
-                  </button>
-                </li>
-              {{end}}
-            </ol>
-          </section>
-        {{end}}
-      </div>
-      <div class="empty-state" data-search-empty hidden>
-        <span class="empty-icon">{{template "icon" "search"}}</span>
-        <h3>No matches</h3>
-        <p>Nothing here matches “<span data-search-term></span>”.</p>
-      </div>
-      <p class="board-hint">Drag a card to another column to change its status, or select it for details.</p>
-      <form method="post" data-board-form data-swap-form hidden><input type="hidden" name="status"></form>
-    {{else}}
-      <section class="panel">
-        <div class="empty-state">
-          <span class="empty-icon">{{template "icon" "inbox"}}</span>
-          <h3>No applications yet</h3>
-          <p>Every application you track will be listed here.</p>
-          <button class="button button-primary" type="button" data-open-create>{{template "icon" "plus"}}New application</button>
-        </div>
-      </section>
-    {{end}}
-  {{else}}
-  <section class="panel table-panel" aria-label="Applications">
+  <section class="table" aria-label="Applications">
     {{if .Applications}}
-      <div class="table-head" aria-hidden="true">
-        <span>Organization &amp; role</span>
+      <div class="table-head">
+        <a class="sort-link{{if eq .Filters.Sort "company"}} is-active{{end}}" href="{{index .SortLinks "company"}}">Organization</a>
         <span>Status</span>
-        <span class="cell-num">Salary</span>
+        <a class="sort-link cell-num{{if eq .Filters.Sort "salary"}} is-active{{end}}" href="{{index .SortLinks "salary"}}">Salary</a>
         <span class="col-location">Location</span>
-        <span>Applied</span>
-        <span>Portal check</span>
+        <a class="sort-link{{if eq .Filters.Sort "applied"}} is-active{{end}}" href="{{index .SortLinks "applied"}}">Applied</a>
+        <a class="sort-link{{if eq .Filters.Sort "checked"}} is-active{{end}}" href="{{index .SortLinks "checked"}}">Last check</a>
       </div>
       <ol class="list app-table">
         {{range .Applications}}
           <li class="list-row app-row" data-search-item data-search-text="{{.OrganizationName}} {{.RoleTitle}} {{.Notes}}">
             <button class="row-link" type="button" aria-haspopup="dialog" {{template "application-data" .}}>
-              {{template "org-mark" .}}
               <span class="row-title"><strong>{{.OrganizationName}}</strong><span>{{.RoleTitle}}</span></span>
             </button>
             <span class="cell cell-stack">{{template "status-dot" .}}{{if ne .Status "applied"}}<small>{{.StatusSince}}</small>{{end}}</span>
             <span class="cell cell-num">{{template "salary" .Salary}}</span>
-            <span class="cell cell-muted col-location">{{if eq .WorkLocation "remote"}}{{template "icon" "globe"}}{{else}}{{template "icon" "pin"}}{{end}}{{.Location}}</span>
+            <span class="cell col-location">{{.Location}}</span>
             <span class="cell cell-stack col-applied"><span>{{.AppliedAgo}}</span><small>{{.AppliedAtDisplay}}</small></span>
             <span class="cell cell-check">
               {{if not .NeedsPortalCheck}}
@@ -137,41 +107,40 @@
                 {{end}}
               {{else if .LastCheckedIsDue}}
                 <form method="post" action="/applications/{{.ID}}/checked" data-swap-form data-toast="{{.OrganizationName}} marked as checked">
-                  <button class="badge badge-due badge-button" type="submit" title="Mark checked" aria-label="Portal check due ({{.LastChecked}}). Mark {{.OrganizationName}} as checked">{{template "icon" "clock"}}<span class="badge-default">{{if eq .LastChecked "Never checked"}}Never{{else}}{{.LastChecked}}{{end}}</span><span class="badge-hover">{{template "icon" "check"}}Checked</span></button>
+                  <button class="badge badge-due badge-button" type="submit" title="Mark checked" aria-label="Portal check due ({{.LastChecked}}). Mark {{.OrganizationName}} as checked"><span class="badge-default">{{if eq .LastChecked "Never checked"}}Never{{else}}{{.LastChecked}}{{end}}</span><span class="badge-hover">{{template "icon" "check"}}Mark checked</span></button>
                 </form>
               {{else}}
-                <span class="cell-muted">{{.LastChecked}}</span>
+                <span>{{.LastChecked}}</span>
               {{end}}
             </span>
           </li>
         {{end}}
       </ol>
       <div class="empty-state" data-search-empty hidden>
-        <span class="empty-icon">{{template "icon" "search"}}</span>
         <h3>No matches</h3>
         <p>Nothing here matches “<span data-search-term></span>”.</p>
       </div>
-      <footer class="panel-footer">
+      <footer class="table-footer">
         <span><span data-search-count>{{.FilteredCount}}</span> of {{.ApplicationCount}} shown</span>
-        <span class="shortcut-hint">Select a row for details</span>
+        <span>Median salary in view {{template "salary" .FilteredMedianSalary}}</span>
       </footer>
     {{else if .ApplicationCount}}
       <div class="empty-state">
-        <span class="empty-icon">{{template "icon" "search"}}</span>
         <h3>No matching applications</h3>
         <p>Try another status or clear the filters.</p>
-        <a class="button" href="/applications">Show all applications</a>
+        <a class="button" href="/">Show all applications</a>
       </div>
     {{else}}
       <div class="empty-state">
-        <span class="empty-icon">{{template "icon" "inbox"}}</span>
         <h3>No applications yet</h3>
-        <p>Every application you track will be listed here.</p>
-        <button class="button button-primary" type="button" data-open-create>{{template "icon" "plus"}}New application</button>
+        <p>Add your first role, or connect an AI agent through MCP or the JSON API.</p>
+        <div class="empty-actions">
+          <button class="button button-primary" type="button" data-open-create>New role</button>
+          <button class="button" type="button" data-open-agent>Connect an agent</button>
+        </div>
       </div>
     {{end}}
   </section>
-  {{end}}
 </main>
 {{template "application-drawer" .}}
 {{template "shell-end" .}}

@@ -14,3 +14,9 @@ WHERE applications.id = sqlc.arg(id)
 SELECT application_id, status, changed_at
 FROM application_status_changes
 ORDER BY application_id, changed_at, id;
+
+-- name: ListApplicationStatusChanges :many
+SELECT application_id, status, changed_at
+FROM application_status_changes
+WHERE application_id = ?
+ORDER BY changed_at, id;
