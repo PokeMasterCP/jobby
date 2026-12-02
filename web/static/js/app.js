@@ -471,7 +471,7 @@
 
   const openAgentDialog = () => {
     if (!agentDialog) return;
-    const origin = window.location.origin || "http://localhost:8080";
+    const origin = window.location.origin && window.location.origin !== "null" ? window.location.origin : "http://<jobby-host>";
     $$("[data-agent-url]", agentDialog).forEach((el) => {
       el.textContent = origin + el.dataset.agentUrl;
     });

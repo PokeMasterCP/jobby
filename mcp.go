@@ -163,7 +163,7 @@ func handleMCPRequest(ctx context.Context, store *appStore, req jsonRPCRequest) 
 					"name":    "jobby",
 					"version": "1.0.0",
 				},
-				"instructions": "Jobby is a local personal job application tracker. Use list_applications and get_summary to inspect open roles, and submit_application / update_application / update_application_status to manage roles. Valid statuses: applied, in_contact (Interviewing), offer, rejected_after_contact (Rejected), rejected_no_contact (No response), withdrawn. Valid work_location: remote, local.",
+				"instructions": "Jobby is a private personal job application tracker. Use list_applications and get_summary to inspect open roles, and submit_application / update_application / update_application_status to manage roles. Valid statuses: applied, in_contact (Interviewing), offer, rejected_after_contact (Rejected), rejected_no_contact (No response), withdrawn. Valid work_location: remote, local.",
 			},
 		}, true
 

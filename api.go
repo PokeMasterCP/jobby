@@ -272,9 +272,9 @@ func registerAPIRoutes(mux *http.ServeMux, store *appStore) {
 
 func handleAPISchema(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"name":        "Jobby Local API",
+		"name":        "Jobby API",
 		"version":     "1",
-		"description": "Headless JSON API and Streamable HTTP MCP server for managing local job applications.",
+		"description": "Private headless JSON API and Streamable HTTP MCP server for managing job applications.",
 		"mcp": map[string]any{
 			"endpoint":  "/mcp",
 			"transport": "streamable-http",
