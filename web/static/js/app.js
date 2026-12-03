@@ -271,6 +271,9 @@
 
     field("salary").textContent = data.salary;
     field("location").textContent = data.location;
+    const atsStatus = field("ats-status");
+    atsStatus.textContent = data.atsStatus || "Not set";
+    atsStatus.classList.toggle("muted", !data.atsStatus);
     field("applied-label").textContent = data.appliedAt ? "Applied" : "Added";
     field("applied").textContent = data.appliedAt ? data.appliedAtDisplay : data.addedDisplay;
     field("applied-ago").textContent = data.appliedAgo;
@@ -294,6 +297,7 @@
     set("organization_name", data.organizationName);
     set("role_title", data.roleTitle);
     set("status", data.status);
+    set("ats_status", data.atsStatus);
     set("work_location", data.workLocation);
     set("posting_url", data.postingUrl);
     set("salary_min", data.salaryMin);

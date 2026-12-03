@@ -194,6 +194,7 @@ type applicationView struct {
 	OrganizationMark    string
 	RoleTitle           string
 	Status              string
+	ATSStatus           string
 	Salary              string
 	SalaryMin           string
 	SalaryMax           string
@@ -240,6 +241,8 @@ type applicationFormView struct {
 	RoleTitleError    string
 	Status            string
 	StatusError       string
+	ATSStatus         string
+	ATSStatusError    string
 	WorkLocation      string
 	WorkLocationError string
 	CareersURL        string
@@ -259,6 +262,7 @@ type applicationFormInput struct {
 	OrganizationName string
 	RoleTitle        string
 	Status           string
+	ATSStatus        sql.NullString
 	WorkLocation     string
 	CareersURL       sql.NullString
 	PostingURL       sql.NullString
@@ -483,6 +487,7 @@ func main() {
 		application, err := txQueries.CreateApplication(r.Context(), database.CreateApplicationParams{
 			OrganizationID: organization.ID,
 			RoleTitle:      input.RoleTitle,
+			AtsStatus:      input.ATSStatus,
 			PostingUrl:     input.PostingURL,
 			SalaryMin:      input.SalaryMin,
 			SalaryMax:      input.SalaryMax,
@@ -571,6 +576,7 @@ func main() {
 			OrganizationID: organization.ID,
 			RoleTitle:      input.RoleTitle,
 			Status:         input.Status,
+			AtsStatus:      input.ATSStatus,
 			PostingUrl:     input.PostingURL,
 			SalaryMin:      input.SalaryMin,
 			SalaryMax:      input.SalaryMax,
@@ -1380,7 +1386,7 @@ func applicationMatchesFilters(application database.ListApplicationsRow, filters
 		}
 	}
 	if filters.Query != "" {
-		haystack := strings.ToLower(application.OrganizationName + " " + application.RoleTitle + " " + application.Notes.String)
+		haystack := strings.ToLower(application.OrganizationName + " " + application.RoleTitle + " " + application.AtsStatus.String + " " + application.Notes.String)
 		for _, term := range strings.Fields(strings.ToLower(filters.Query)) {
 			if !strings.Contains(haystack, term) {
 				return false
@@ -1422,6 +1428,7 @@ func parseApplicationForm(r *http.Request, includeStatus bool) (applicationFormV
 	if includeStatus {
 		form.Status = strings.TrimSpace(r.FormValue("status"))
 	}
+	form.ATSStatus = normalizeSingleLine(r.FormValue("ats_status"))
 	form.WorkLocation = strings.TrimSpace(r.FormValue("work_location"))
 	if !includeStatus {
 		form.CareersURL = strings.TrimSpace(r.FormValue("careers_url"))
@@ -1440,6 +1447,9 @@ func parseApplicationForm(r *http.Request, includeStatus bool) (applicationFormV
 	}
 	if includeStatus && !isApplicationStatus(form.Status) {
 		form.StatusError = "Choose a valid status."
+	}
+	if form.ATSStatus != "" && (!utf8.ValidString(form.ATSStatus) || utf8.RuneCountInString(form.ATSStatus) > 100) {
+		form.ATSStatusError = "ATS status must be 100 characters or fewer."
 	}
 	if form.WorkLocation != "remote" && form.WorkLocation != "local" {
 		form.WorkLocationError = "Choose remote or local."
@@ -1475,6 +1485,7 @@ func parseApplicationForm(r *http.Request, includeStatus bool) (applicationFormV
 	form.HasErrors = form.OrganizationError != "" ||
 		form.RoleTitleError != "" ||
 		form.StatusError != "" ||
+		form.ATSStatusError != "" ||
 		form.WorkLocationError != "" ||
 		form.CareersURLError != "" ||
 		form.PostingURLError != "" ||
@@ -1490,6 +1501,7 @@ func parseApplicationForm(r *http.Request, includeStatus bool) (applicationFormV
 		OrganizationName: form.OrganizationName,
 		RoleTitle:        form.RoleTitle,
 		Status:           form.Status,
+		ATSStatus:        nullableString(form.ATSStatus),
 		WorkLocation:     form.WorkLocation,
 		CareersURL:       nullableString(form.CareersURL),
 		PostingURL:       nullableString(form.PostingURL),
@@ -1669,6 +1681,7 @@ func newApplicationView(application database.ListApplicationsRow, changes []data
 		OrganizationMark:    organizationMark(application.OrganizationID),
 		RoleTitle:           application.RoleTitle,
 		Status:              application.Status,
+		ATSStatus:           nullStringValue(application.AtsStatus),
 		Salary:              formatSalary(application.SalaryMin, application.SalaryMax),
 		SalaryMin:           formatOptionalInt(application.SalaryMin),
 		SalaryMax:           formatOptionalInt(application.SalaryMax),

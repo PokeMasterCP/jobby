@@ -71,6 +71,12 @@
         </label>
 
         <label class="field field-wide">
+          <span class="field-label">ATS status <small>Optional</small></span>
+          <input type="text" name="ats_status" maxlength="100" autocomplete="off" placeholder="e.g. Application Received, Under Review" value="{{.ApplicationForm.ATSStatus}}" {{if .ApplicationForm.ATSStatusError}}aria-invalid="true" aria-describedby="create-ats-status-error"{{end}}>
+          {{with .ApplicationForm.ATSStatusError}}<small class="field-error" id="create-ats-status-error">{{.}}</small>{{end}}
+        </label>
+
+        <label class="field field-wide">
           <span class="field-label">Notes <small>Optional</small></span>
           <textarea name="notes" rows="3" placeholder="Referral, recruiter name, next steps…">{{.ApplicationForm.Notes}}</textarea>
         </label>

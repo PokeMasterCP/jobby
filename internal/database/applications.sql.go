@@ -14,6 +14,7 @@ const createApplication = `-- name: CreateApplication :one
 INSERT INTO applications (
     organization_id,
     role_title,
+    ats_status,
     posting_url,
     salary_min,
     salary_max,
@@ -21,12 +22,13 @@ INSERT INTO applications (
     applied_at,
     last_checked_at,
     notes
-) VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)
 RETURNING
     id,
     organization_id,
     role_title,
     status,
+    ats_status,
     posting_url,
     salary_min,
     salary_max,
@@ -42,6 +44,7 @@ RETURNING
 type CreateApplicationParams struct {
 	OrganizationID int64
 	RoleTitle      string
+	AtsStatus      sql.NullString
 	PostingUrl     sql.NullString
 	SalaryMin      sql.NullInt64
 	SalaryMax      sql.NullInt64
@@ -50,10 +53,29 @@ type CreateApplicationParams struct {
 	Notes          sql.NullString
 }
 
-func (q *Queries) CreateApplication(ctx context.Context, arg CreateApplicationParams) (Application, error) {
+type CreateApplicationRow struct {
+	ID              int64
+	OrganizationID  int64
+	RoleTitle       string
+	Status          string
+	AtsStatus       sql.NullString
+	PostingUrl      sql.NullString
+	SalaryMin       sql.NullInt64
+	SalaryMax       sql.NullInt64
+	WorkLocation    string
+	AppliedAt       sql.NullString
+	StatusChangedAt string
+	LastCheckedAt   sql.NullString
+	Notes           sql.NullString
+	CreatedAt       string
+	UpdatedAt       string
+}
+
+func (q *Queries) CreateApplication(ctx context.Context, arg CreateApplicationParams) (CreateApplicationRow, error) {
 	row := q.db.QueryRowContext(ctx, createApplication,
 		arg.OrganizationID,
 		arg.RoleTitle,
+		arg.AtsStatus,
 		arg.PostingUrl,
 		arg.SalaryMin,
 		arg.SalaryMax,
@@ -61,12 +83,13 @@ func (q *Queries) CreateApplication(ctx context.Context, arg CreateApplicationPa
 		arg.AppliedAt,
 		arg.Notes,
 	)
-	var i Application
+	var i CreateApplicationRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
 		&i.RoleTitle,
 		&i.Status,
+		&i.AtsStatus,
 		&i.PostingUrl,
 		&i.SalaryMin,
 		&i.SalaryMax,
@@ -102,6 +125,7 @@ SELECT
     organizations.careers_url AS organization_careers_url,
     applications.role_title,
     applications.status,
+    applications.ats_status,
     applications.posting_url,
     applications.salary_min,
     applications.salary_max,
@@ -124,6 +148,7 @@ type GetApplicationRow struct {
 	OrganizationCareersUrl sql.NullString
 	RoleTitle              string
 	Status                 string
+	AtsStatus              sql.NullString
 	PostingUrl             sql.NullString
 	SalaryMin              sql.NullInt64
 	SalaryMax              sql.NullInt64
@@ -146,6 +171,7 @@ func (q *Queries) GetApplication(ctx context.Context, id int64) (GetApplicationR
 		&i.OrganizationCareersUrl,
 		&i.RoleTitle,
 		&i.Status,
+		&i.AtsStatus,
 		&i.PostingUrl,
 		&i.SalaryMin,
 		&i.SalaryMax,
@@ -168,6 +194,7 @@ SELECT
     organizations.careers_url AS organization_careers_url,
     applications.role_title,
     applications.status,
+    applications.ats_status,
     applications.posting_url,
     applications.salary_min,
     applications.salary_max,
@@ -190,6 +217,7 @@ type ListApplicationsRow struct {
 	OrganizationCareersUrl sql.NullString
 	RoleTitle              string
 	Status                 string
+	AtsStatus              sql.NullString
 	PostingUrl             sql.NullString
 	SalaryMin              sql.NullInt64
 	SalaryMax              sql.NullInt64
@@ -218,6 +246,7 @@ func (q *Queries) ListApplications(ctx context.Context) ([]ListApplicationsRow, 
 			&i.OrganizationCareersUrl,
 			&i.RoleTitle,
 			&i.Status,
+			&i.AtsStatus,
 			&i.PostingUrl,
 			&i.SalaryMin,
 			&i.SalaryMax,
@@ -253,6 +282,7 @@ RETURNING
     organization_id,
     role_title,
     status,
+    ats_status,
     posting_url,
     salary_min,
     salary_max,
@@ -265,14 +295,33 @@ RETURNING
     updated_at
 `
 
-func (q *Queries) MarkApplicationChecked(ctx context.Context, id int64) (Application, error) {
+type MarkApplicationCheckedRow struct {
+	ID              int64
+	OrganizationID  int64
+	RoleTitle       string
+	Status          string
+	AtsStatus       sql.NullString
+	PostingUrl      sql.NullString
+	SalaryMin       sql.NullInt64
+	SalaryMax       sql.NullInt64
+	WorkLocation    string
+	AppliedAt       sql.NullString
+	StatusChangedAt string
+	LastCheckedAt   sql.NullString
+	Notes           sql.NullString
+	CreatedAt       string
+	UpdatedAt       string
+}
+
+func (q *Queries) MarkApplicationChecked(ctx context.Context, id int64) (MarkApplicationCheckedRow, error) {
 	row := q.db.QueryRowContext(ctx, markApplicationChecked, id)
-	var i Application
+	var i MarkApplicationCheckedRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
 		&i.RoleTitle,
 		&i.Status,
+		&i.AtsStatus,
 		&i.PostingUrl,
 		&i.SalaryMin,
 		&i.SalaryMax,
@@ -298,19 +347,21 @@ SET
         ELSE status_changed_at
     END,
     status = ?3,
-    posting_url = ?4,
-    salary_min = ?5,
-    salary_max = ?6,
-    work_location = ?7,
-    applied_at = ?8,
-    notes = ?9,
+    ats_status = ?4,
+    posting_url = ?5,
+    salary_min = ?6,
+    salary_max = ?7,
+    work_location = ?8,
+    applied_at = ?9,
+    notes = ?10,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-WHERE id = ?10
+WHERE id = ?11
 RETURNING
     id,
     organization_id,
     role_title,
     status,
+    ats_status,
     posting_url,
     salary_min,
     salary_max,
@@ -327,6 +378,7 @@ type UpdateApplicationParams struct {
 	OrganizationID int64
 	RoleTitle      string
 	Status         string
+	AtsStatus      sql.NullString
 	PostingUrl     sql.NullString
 	SalaryMin      sql.NullInt64
 	SalaryMax      sql.NullInt64
@@ -336,11 +388,30 @@ type UpdateApplicationParams struct {
 	ID             int64
 }
 
-func (q *Queries) UpdateApplication(ctx context.Context, arg UpdateApplicationParams) (Application, error) {
+type UpdateApplicationRow struct {
+	ID              int64
+	OrganizationID  int64
+	RoleTitle       string
+	Status          string
+	AtsStatus       sql.NullString
+	PostingUrl      sql.NullString
+	SalaryMin       sql.NullInt64
+	SalaryMax       sql.NullInt64
+	WorkLocation    string
+	AppliedAt       sql.NullString
+	StatusChangedAt string
+	LastCheckedAt   sql.NullString
+	Notes           sql.NullString
+	CreatedAt       string
+	UpdatedAt       string
+}
+
+func (q *Queries) UpdateApplication(ctx context.Context, arg UpdateApplicationParams) (UpdateApplicationRow, error) {
 	row := q.db.QueryRowContext(ctx, updateApplication,
 		arg.OrganizationID,
 		arg.RoleTitle,
 		arg.Status,
+		arg.AtsStatus,
 		arg.PostingUrl,
 		arg.SalaryMin,
 		arg.SalaryMax,
@@ -349,12 +420,13 @@ func (q *Queries) UpdateApplication(ctx context.Context, arg UpdateApplicationPa
 		arg.Notes,
 		arg.ID,
 	)
-	var i Application
+	var i UpdateApplicationRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
 		&i.RoleTitle,
 		&i.Status,
+		&i.AtsStatus,
 		&i.PostingUrl,
 		&i.SalaryMin,
 		&i.SalaryMax,

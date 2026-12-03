@@ -68,6 +68,7 @@ type apiApplication struct {
 	RoleTitle        string            `json:"role_title"`
 	Status           string            `json:"status"`
 	StatusLabel      string            `json:"status_label"`
+	ATSStatus        string            `json:"ats_status,omitempty"`
 	IsOpen           bool              `json:"is_open"`
 	WorkLocation     string            `json:"work_location"`
 	PostingURL       string            `json:"posting_url,omitempty"`
@@ -154,6 +155,7 @@ type applicationCreateRequest struct {
 	OrganizationName string `json:"organization_name"`
 	RoleTitle        string `json:"role_title"`
 	Status           string `json:"status,omitempty"`
+	ATSStatus        string `json:"ats_status,omitempty"`
 	WorkLocation     string `json:"work_location"`
 	CareersURL       string `json:"careers_url,omitempty"`
 	PostingURL       string `json:"posting_url,omitempty"`
@@ -167,6 +169,7 @@ type applicationPatchRequest struct {
 	OrganizationName optionalField[string] `json:"organization_name"`
 	RoleTitle        optionalField[string] `json:"role_title"`
 	Status           optionalField[string] `json:"status"`
+	ATSStatus        optionalField[string] `json:"ats_status"`
 	WorkLocation     optionalField[string] `json:"work_location"`
 	CareersURL       optionalField[string] `json:"careers_url"`
 	PostingURL       optionalField[string] `json:"posting_url"`
@@ -206,6 +209,7 @@ func (s *appStore) toAPIApplication(row database.ListApplicationsRow, changes []
 		RoleTitle:        row.RoleTitle,
 		Status:           row.Status,
 		StatusLabel:      statusLabel,
+		ATSStatus:        nullStringValue(row.AtsStatus),
 		IsOpen:           isOpenStatus(row.Status),
 		WorkLocation:     row.WorkLocation,
 		PostingURL:       nullStringValue(row.PostingUrl),
@@ -251,6 +255,7 @@ func getAppRowToListRow(r database.GetApplicationRow) database.ListApplicationsR
 		OrganizationCareersUrl: r.OrganizationCareersUrl,
 		RoleTitle:              r.RoleTitle,
 		Status:                 r.Status,
+		AtsStatus:              r.AtsStatus,
 		PostingUrl:             r.PostingUrl,
 		SalaryMin:              r.SalaryMin,
 		SalaryMax:              r.SalaryMax,
@@ -358,7 +363,7 @@ func (s *appStore) listApplicationsAPI(ctx context.Context, q applicationQuery) 
 	return result, nil
 }
 
-func validateApplicationFields(orgName, roleTitle, status, workLocation, careersURL, postingURL string, salaryMin, salaryMax sql.NullInt64, appliedAt string, checkStatus bool) *validationError {
+func validateApplicationFields(orgName, roleTitle, status, atsStatus, workLocation, careersURL, postingURL string, salaryMin, salaryMax sql.NullInt64, appliedAt string, checkStatus bool) *validationError {
 	fields := make(map[string]string)
 	if orgName == "" {
 		fields["organization_name"] = "Enter an organization."
@@ -368,6 +373,9 @@ func validateApplicationFields(orgName, roleTitle, status, workLocation, careers
 	}
 	if checkStatus && !isApplicationStatus(status) {
 		fields["status"] = "Choose a valid status: applied, in_contact, offer, rejected_after_contact, rejected_no_contact, or withdrawn."
+	}
+	if atsStatus != "" && (!utf8.ValidString(atsStatus) || utf8.RuneCountInString(atsStatus) > 100) {
+		fields["ats_status"] = "ATS status must be 100 characters or fewer."
 	}
 	if workLocation != "remote" && workLocation != "local" {
 		fields["work_location"] = "Choose remote or local."
@@ -423,6 +431,7 @@ func (s *appStore) createApplication(ctx context.Context, req applicationCreateR
 	if status == "" {
 		status = "applied"
 	}
+	atsStatus := normalizeSingleLine(req.ATSStatus)
 	workLocation := strings.ToLower(strings.TrimSpace(req.WorkLocation))
 	careersURL := strings.TrimSpace(req.CareersURL)
 	postingURL := strings.TrimSpace(req.PostingURL)
@@ -431,7 +440,7 @@ func (s *appStore) createApplication(ctx context.Context, req applicationCreateR
 	salaryMin := ptrToNullInt64(req.SalaryMin)
 	salaryMax := ptrToNullInt64(req.SalaryMax)
 
-	if verr := validateApplicationFields(orgName, roleTitle, status, workLocation, careersURL, postingURL, salaryMin, salaryMax, appliedAt, true); verr != nil {
+	if verr := validateApplicationFields(orgName, roleTitle, status, atsStatus, workLocation, careersURL, postingURL, salaryMin, salaryMax, appliedAt, true); verr != nil {
 		return apiApplication{}, verr
 	}
 
@@ -453,6 +462,7 @@ func (s *appStore) createApplication(ctx context.Context, req applicationCreateR
 	application, err := txQueries.CreateApplication(ctx, database.CreateApplicationParams{
 		OrganizationID: organization.ID,
 		RoleTitle:      roleTitle,
+		AtsStatus:      nullableString(atsStatus),
 		PostingUrl:     nullableString(postingURL),
 		SalaryMin:      salaryMin,
 		SalaryMax:      salaryMax,
@@ -527,6 +537,14 @@ func (s *appStore) patchApplication(ctx context.Context, id int64, patch applica
 			status = strings.TrimSpace(patch.Status.Value)
 		}
 	}
+	atsStatus := nullStringValue(existing.AtsStatus)
+	if patch.ATSStatus.Set {
+		if patch.ATSStatus.Null {
+			atsStatus = ""
+		} else {
+			atsStatus = normalizeSingleLine(patch.ATSStatus.Value)
+		}
+	}
 	workLocation := existing.WorkLocation
 	if patch.WorkLocation.Set {
 		if patch.WorkLocation.Null {
@@ -582,7 +600,7 @@ func (s *appStore) patchApplication(ctx context.Context, id int64, patch applica
 		}
 	}
 
-	if verr := validateApplicationFields(orgName, roleTitle, status, workLocation, careersURL, postingURL, salaryMin, salaryMax, appliedAt, true); verr != nil {
+	if verr := validateApplicationFields(orgName, roleTitle, status, atsStatus, workLocation, careersURL, postingURL, salaryMin, salaryMax, appliedAt, true); verr != nil {
 		return apiApplication{}, verr
 	}
 
@@ -616,6 +634,7 @@ func (s *appStore) patchApplication(ctx context.Context, id int64, patch applica
 		OrganizationID: organization.ID,
 		RoleTitle:      roleTitle,
 		Status:         status,
+		AtsStatus:      nullableString(atsStatus),
 		PostingUrl:     nullableString(postingURL),
 		SalaryMin:      salaryMin,
 		SalaryMax:      salaryMax,
