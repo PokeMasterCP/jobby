@@ -23,6 +23,7 @@ type Application struct {
 	Notes           sql.NullString
 	CreatedAt       string
 	UpdatedAt       string
+	AtsStatus       sql.NullString
 }
 
 type ApplicationStatusChange struct {

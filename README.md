@@ -172,6 +172,7 @@ The create and full-update requests use the following fields:
 | `careers_url` | Optional | Ignored | Complete `http://` or `https://` URL. When creating an application, a supplied value updates the reused organization. |
 | `role_title` | Required | Required | Whitespace is trimmed and collapsed. |
 | `status` | Ignored | Required | One of the status values listed below. New applications always begin as `applied`. |
+| `ats_status` | Optional | Optional | Internal status text from the company's ATS portal (up to 100 characters). |
 | `work_location` | Required | Required | `remote` or `local`. |
 | `posting_url` | Optional | Optional | Complete `http://` or `https://` URL. |
 | `salary_min` | Optional | Optional | Non-negative whole-dollar amount. Both salary fields must be supplied together. |

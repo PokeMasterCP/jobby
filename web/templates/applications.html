@@ -90,11 +90,11 @@
       </div>
       <ol class="list app-table">
         {{range .Applications}}
-          <li class="list-row app-row" data-search-item data-search-text="{{.OrganizationName}} {{.RoleTitle}} {{.Notes}}">
+          <li class="list-row app-row" data-search-item data-search-text="{{.OrganizationName}} {{.RoleTitle}} {{.ATSStatus}} {{.Notes}}">
             <button class="row-link" type="button" aria-haspopup="dialog" {{template "application-data" .}}>
               <span class="row-title"><strong>{{.OrganizationName}}</strong><span>{{.RoleTitle}}</span></span>
             </button>
-            <span class="cell cell-stack">{{template "status-dot" .}}{{if ne .Status "applied"}}<small>{{.StatusSince}}</small>{{end}}</span>
+            <span class="cell cell-stack">{{template "status-dot" .}}{{if .ATSStatus}}<small class="cell-truncate" title="ATS status: {{.ATSStatus}}">{{.ATSStatus}}</small>{{end}}{{if ne .Status "applied"}}<small>{{.StatusSince}}</small>{{end}}</span>
             <span class="cell cell-num">{{template "salary" .Salary}}</span>
             <span class="cell col-location">{{.Location}}</span>
             <span class="cell cell-stack col-applied"><span>{{.AppliedAgo}}</span><small>{{.AppliedAtDisplay}}</small></span>

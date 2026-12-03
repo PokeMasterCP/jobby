@@ -2,6 +2,7 @@
 INSERT INTO applications (
     organization_id,
     role_title,
+    ats_status,
     posting_url,
     salary_min,
     salary_max,
@@ -9,12 +10,13 @@ INSERT INTO applications (
     applied_at,
     last_checked_at,
     notes
-) VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)
 RETURNING
     id,
     organization_id,
     role_title,
     status,
+    ats_status,
     posting_url,
     salary_min,
     salary_max,
@@ -37,6 +39,7 @@ SET
         ELSE status_changed_at
     END,
     status = sqlc.arg(status),
+    ats_status = sqlc.arg(ats_status),
     posting_url = sqlc.arg(posting_url),
     salary_min = sqlc.arg(salary_min),
     salary_max = sqlc.arg(salary_max),
@@ -50,6 +53,7 @@ RETURNING
     organization_id,
     role_title,
     status,
+    ats_status,
     posting_url,
     salary_min,
     salary_max,
@@ -84,6 +88,7 @@ RETURNING
     organization_id,
     role_title,
     status,
+    ats_status,
     posting_url,
     salary_min,
     salary_max,
@@ -108,6 +113,7 @@ SELECT
     organizations.careers_url AS organization_careers_url,
     applications.role_title,
     applications.status,
+    applications.ats_status,
     applications.posting_url,
     applications.salary_min,
     applications.salary_max,
@@ -130,6 +136,7 @@ SELECT
     organizations.careers_url AS organization_careers_url,
     applications.role_title,
     applications.status,
+    applications.ats_status,
     applications.posting_url,
     applications.salary_min,
     applications.salary_max,

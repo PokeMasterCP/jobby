@@ -329,7 +329,7 @@ func mcpToolsList() []mcpTool {
 					},
 					"q": map[string]any{
 						"type":        "string",
-						"description": "Search words matched across organization name, role title, and notes.",
+						"description": "Search words matched across organization name, role title, ATS status, and notes.",
 					},
 					"sort": map[string]any{
 						"type":        "string",
@@ -365,6 +365,7 @@ func mcpToolsList() []mcpTool {
 					"role_title":        map[string]any{"type": "string", "description": "Job role title."},
 					"work_location":     map[string]any{"type": "string", "enum": []string{"remote", "local"}, "description": "Work arrangement: remote or local."},
 					"status":            mcpStatusSchema(),
+					"ats_status":        map[string]any{"type": "string", "description": "Optional internal status text shown in the company's ATS portal (up to 100 characters)."},
 					"posting_url":       map[string]any{"type": "string", "description": "Optional full http:// or https:// job posting URL."},
 					"careers_url":       map[string]any{"type": "string", "description": "Optional full http:// or https:// organization career portal URL."},
 					"salary_min":        map[string]any{"type": "integer", "description": "Optional minimum annual salary in whole USD (supply together with salary_max)."},
@@ -385,6 +386,7 @@ func mcpToolsList() []mcpTool {
 					"organization_name": map[string]any{"type": "string"},
 					"role_title":        map[string]any{"type": "string"},
 					"status":            mcpStatusSchema(),
+					"ats_status":        map[string]any{"type": []string{"string", "null"}, "description": "Internal status text shown in the company's ATS portal (up to 100 characters), or null/empty to clear."},
 					"work_location":     map[string]any{"type": "string", "enum": []string{"remote", "local"}},
 					"posting_url":       map[string]any{"type": []string{"string", "null"}},
 					"careers_url":       map[string]any{"type": []string{"string", "null"}},
